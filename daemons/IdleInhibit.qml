@@ -18,7 +18,15 @@ Scope {
 
     IdleInhibitor {
         enabled: RuntimeState.inhibitIdle
-        window: PanelWindow {
+        window: inhibitorWindow.item
+    }
+
+    LazyLoader {
+        id: inhibitorWindow
+
+        active: RuntimeState.inhibitIdle
+
+        PanelWindow {
             implicitWidth: 0
             implicitHeight: 0
             color: "transparent"

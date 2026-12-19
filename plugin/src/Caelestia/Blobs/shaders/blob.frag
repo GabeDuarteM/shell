@@ -19,6 +19,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 invertedOuter;
     vec4 invertedInner;
     vec4 rectData[80];
+    vec4 shadowColor;
 };
 
 float sdRoundedBox(vec2 p, vec2 center, vec2 halfSize, float radius) {
@@ -64,14 +65,36 @@ float smaxSharpA(float a, float b, float k) {
     return max(a, b) + blend;
 }
 
+// The weights and fitted sigmas match Qt MultiEffect at blurMax 15 and shadowBlur 1.
+const float k_multiEffectSharpWeight = 0.1825;
+const vec3 k_multiEffectBlurWeights = vec3(0.349, 0.3175, 0.151);
+const vec3 k_multiEffectBlurSigmas = vec3(1.95, 3.75, 7.65);
+const float k_shadowReach = 3.0 * k_multiEffectBlurSigmas.z;
+
+vec3 erfAbramowitzStegun(vec3 x) {
+    vec3 a = abs(x);
+    vec3 t = 1.0 / (1.0 + 0.3275911 * a);
+    vec3 poly = (((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592;
+    return sign(x) * (1.0 - poly * t * exp(-a * a));
+}
+
+float shadowCoverage(float sdf, float sharpCoverage) {
+    vec3 blurred = 0.5 - 0.5 * erfAbramowitzStegun(vec3(sdf) / (k_multiEffectBlurSigmas * sqrt(2.0)));
+    return k_multiEffectSharpWeight * sharpCoverage + dot(k_multiEffectBlurWeights, blurred);
+}
+
 void main() {
     vec2 pixel = vec2(paddedX, paddedY) + qt_TexCoord0 * vec2(paddedW, paddedH);
+
+    bool castsShadow = shadowColor.a > 0.0;
+    float reach = castsShadow ? max(smoothFactor * 1.5, k_shadowReach) : smoothFactor * 1.5;
 
     // Phase 1: compute per-rect SDF, track owner. We can't smin yet because excluded
     // pairs need to skip the smooth blend, which requires pairwise pass below.
     float dArr[16];
     int owner = -2;
     float minDist = 1e10;
+    bool nearRect = false;
 
     for (int i = 0; i < rectCount; i++) {
         vec4 rect = rectData[i * 5];         // cx, cy, hw, hh
@@ -84,11 +107,12 @@ void main() {
         vec2 center = rect.xy + props.yz;
 
         // AABB early-out: skip rects far from this pixel
-        vec2 extent = sh.xy + vec2(smoothFactor * 1.5);
+        vec2 extent = sh.xy + vec2(reach);
         if (abs(pixel.x - center.x) > extent.x || abs(pixel.y - center.y) > extent.y) {
             dArr[i] = 1e10;
             continue;
         }
+        nearRect = true;
 
         // Apply pre-computed inverse deformation to the evaluation point
         mat2 invDeform = mat2(invDm.xy, invDm.zw);
@@ -148,6 +172,12 @@ void main() {
             minDist = d;
             owner = i;
         }
+    }
+
+    bool farFromShapes = castsShadow && !nearRect
+        && sdRoundedBox(pixel, invertedInner.xy, invertedInner.zw, invertedRadius) < -(k_shadowReach + smoothFactor);
+    if (farFromShapes) {
+        discard;
     }
 
     // Phase 2: hard-min baseline over all rects.
@@ -256,14 +286,28 @@ void main() {
         }
     }
 
+    float fw = fwidth(mergedSdf);
+    float alpha = 1.0 - smoothstep(-fw, fw, mergedSdf);
+
     // Each renderer only outputs pixels it owns, but allow rendering
     // blend zones to prevent gaps (mergedSdf < smoothFactor means in blend)
     // myIndex == -1: inverted rect renders border-owned pixels
     // myIndex >= 0: individual rect renders its owned pixels
-    if (owner != myIndex && mergedSdf > smoothFactor)
-        discard;
+    bool owned = owner == myIndex || mergedSdf <= smoothFactor;
+    if (castsShadow) {
+        vec2 holeHalf = invertedInner.zw - vec2(2.0 * smoothFactor);
+        owned = owned && any(greaterThanEqual(abs(pixel - invertedInner.xy), holeHalf));
+    }
+    vec4 result = owned ? vec4(color.rgb * alpha, alpha) : vec4(0.0);
 
-    float fw = fwidth(mergedSdf);
-    float alpha = 1.0 - smoothstep(-fw, fw, mergedSdf);
-    fragColor = vec4(color.rgb * alpha, alpha) * qt_Opacity;
+    if (castsShadow) {
+        float shadow = shadowColor.a * shadowCoverage(mergedSdf, alpha);
+        result += vec4(shadowColor.rgb, 1.0) * shadow * (1.0 - result.a);
+    }
+
+    if (result.a < 0.5 / 255.0) {
+        discard;
+    }
+
+    fragColor = result * qt_Opacity;
 }

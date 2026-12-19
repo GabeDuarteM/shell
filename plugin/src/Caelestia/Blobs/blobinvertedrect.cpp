@@ -66,9 +66,15 @@ QSGNode* BlobInvertedRect::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData
     const float holeRight = static_cast<float>(width() - m_borderRight) - inset;
     const float holeBot = static_cast<float>(height() - m_borderBottom) - inset;
 
-    // If the hole is too small or invalid, fall back to full quad
-    if (holeLeft >= holeRight || holeTop >= holeBot)
-        return BlobShape::updatePaintNode(oldNode, nullptr);
+    if (m_shadowColor.alpha() > 0 || holeLeft >= holeRight || holeTop >= holeBot) {
+        if (oldNode && static_cast<QSGGeometryNode*>(oldNode)->geometry()->vertexCount() != 4) {
+            delete oldNode;
+            oldNode = nullptr;
+        }
+        auto* node = static_cast<QSGGeometryNode*>(BlobShape::updatePaintNode(oldNode, nullptr));
+        static_cast<BlobMaterial*>(node->material())->m_shadowColor = m_shadowColor;
+        return node;
+    }
 
     auto* node = static_cast<QSGGeometryNode*>(oldNode);
 
@@ -195,6 +201,19 @@ void BlobInvertedRect::setBorderBottom(qreal v) {
     emit borderBottomChanged();
     if (m_group)
         m_group->markDirty();
+}
+
+QColor BlobInvertedRect::shadowColor() const {
+    return m_shadowColor;
+}
+
+void BlobInvertedRect::setShadowColor(const QColor& c) {
+    if (m_shadowColor == c) {
+        return;
+    }
+    m_shadowColor = c;
+    emit shadowColorChanged();
+    update();
 }
 
 bool BlobInvertedRect::isInvertedRect() const {

@@ -12,7 +12,7 @@ LazyListView {
     id: root
 
     required property Props props
-    required property list<var> notifs
+    required property list<NotifData> notifs
     required property bool expanded
     required property Flickable container
     required property ScreenState screenState
@@ -39,7 +39,7 @@ LazyListView {
     model: ScriptModel {
         values: {
             if (root.expanded)
-                return root.notifs as Array;
+                return root.notifs.slice() as Array;
 
             let count = 0;
             let i = 0;

@@ -21,21 +21,42 @@ Item {
 
     property string source: Wallpapers.current
     property bool playing: true
-    property ShaderEffectSource currentCapture: capture1
     property real transitionProgress: 1
+    readonly property bool transitioning: transitionProgress < 1
+    property ShaderEffectSource from
+    property ShaderEffectSource pending
+
+    function startTransition(capture: ShaderEffectSource): void {
+        pending = null;
+        capture.visible = false;
+        from?.destroy();
+        from = capture;
+        transitionProgress = 0;
+        live.source = source;
+        if (live.ready)
+            transitionAnim.start();
+    }
 
     onSourceChanged: {
-        transitionAnim.stop();
-
-        if (transitionProgress < 1) {
-            currentCapture = currentCapture === capture1 ? capture2 : capture1;
-            currentCapture.sourceItem = transition;
-        } else {
-            currentCapture.sourceItem = live;
+        if (!live.source) {
+            live.source = source;
+            return;
         }
 
-        currentCapture.visible = true;
-        currentCapture.scheduleUpdate();
+        transitionAnim.stop();
+        if (pending)
+            return;
+
+        pending = captureComponent.createObject(root, {
+            sourceItem: transitioning ? transition : live
+        });
+        pending.scheduleUpdate();
+    }
+
+    // A capture that isn't live keeps its texture until it's destroyed
+    onTransitioningChanged: {
+        if (!transitioning)
+            from.destroy();
     }
 
     Component.onCompleted: live.source = source
@@ -49,37 +70,15 @@ Item {
         to: 1
     }
 
-    ShaderEffectSource {
-        id: capture1
+    Component {
+        id: captureComponent
 
-        anchors.fill: parent
-        live: false
-        visible: false
+        ShaderEffectSource {
+            anchors.fill: parent
+            z: -1
+            live: false
 
-        onScheduledUpdateCompleted: {
-            visible = false;
-            transition.from = this;
-            root.transitionProgress = 0;
-            live.source = root.source;
-            if (live.ready)
-                transitionAnim.start();
-        }
-    }
-
-    ShaderEffectSource {
-        id: capture2
-
-        anchors.fill: parent
-        live: false
-        visible: false
-
-        onScheduledUpdateCompleted: {
-            visible = false;
-            transition.from = this;
-            root.transitionProgress = 0;
-            live.source = root.source;
-            if (live.ready)
-                transitionAnim.start();
+            onScheduledUpdateCompleted: root.startTransition(this)
         }
     }
 
@@ -90,24 +89,27 @@ Item {
         playing: PersistentState.wallpaperPlaying && root.playing
         unloadDelay: 10000
         animate: false
-        layer.enabled: true
+        layer.enabled: root.transitioning
 
         onReadyChanged: {
-            if (ready && source === root.source)
+            if (ready && root.transitioning && !root.pending && source === root.source)
                 transitionAnim.start();
         }
     }
 
-    ShaderEffect {
+    Loader {
         id: transition
 
-        property Item from
-        property Item to: live
-        property real progress: root.transitionProgress
-
         anchors.fill: parent
-        visible: root.transitionProgress < 1
-        vertexShader: Shaders.passthrough
-        fragmentShader: root.shader.url
+        active: root.transitioning
+
+        sourceComponent: ShaderEffect {
+            property Item from: root.from
+            property Item to: live
+            property real progress: root.transitionProgress
+
+            vertexShader: Shaders.passthrough
+            fragmentShader: root.shader.url
+        }
     }
 }

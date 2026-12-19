@@ -98,6 +98,11 @@ void BlobGroup::markDirty() {
 }
 
 void BlobGroup::markShapeDirty(BlobShape* source) {
+    if (source == m_invertedRect) {
+        markDirty();
+        return;
+    }
+
     m_physicsUpdated = false;
 
     source->polish();
@@ -120,7 +125,7 @@ void BlobGroup::markShapeDirty(BlobShape* source) {
         }
     }
 
-    if (m_invertedRect && static_cast<BlobShape*>(m_invertedRect) != source) {
+    if (m_invertedRect) {
         static_cast<BlobShape*>(m_invertedRect)->polish();
         static_cast<BlobShape*>(m_invertedRect)->update();
     }

@@ -19,7 +19,6 @@ LazyListView {
     implicitHeight: contentHeight
 
     spacing: Tokens.spacing.small
-    readyDelay: 1
     cacheBuffer: 400
     asynchronous: true
 

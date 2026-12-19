@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qcolor.h>
 #include <qqmlengine.h>
 
 #include "blobshape.hpp"
@@ -13,6 +14,7 @@ class BlobInvertedRect : public BlobShape {
     Q_PROPERTY(qreal borderRight READ borderRight WRITE setBorderRight NOTIFY borderRightChanged)
     Q_PROPERTY(qreal borderTop READ borderTop WRITE setBorderTop NOTIFY borderTopChanged)
     Q_PROPERTY(qreal borderBottom READ borderBottom WRITE setBorderBottom NOTIFY borderBottomChanged)
+    Q_PROPERTY(QColor shadowColor READ shadowColor WRITE setShadowColor NOTIFY shadowColorChanged)
 
 public:
     explicit BlobInvertedRect(QQuickItem* parent = nullptr);
@@ -30,11 +32,15 @@ public:
     [[nodiscard]] qreal borderBottom() const;
     void setBorderBottom(qreal v);
 
+    [[nodiscard]] QColor shadowColor() const;
+    void setShadowColor(const QColor& c);
+
 signals:
     void borderLeftChanged();
     void borderRightChanged();
     void borderTopChanged();
     void borderBottomChanged();
+    void shadowColorChanged();
 
 protected:
     [[nodiscard]] bool isInvertedRect() const override;
@@ -49,6 +55,7 @@ private:
     qreal m_borderRight = 0;
     qreal m_borderTop = 0;
     qreal m_borderBottom = 0;
+    QColor m_shadowColor = Qt::transparent;
 };
 
 } // namespace caelestia::shell::blobs

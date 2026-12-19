@@ -43,6 +43,7 @@ public:
     float m_invertedOuter[4] = {};
     float m_invertedInner[4] = {};
     BlobRectData m_rects[k_maxRects] = {};
+    QColor m_shadowColor = Qt::transparent;
 };
 
 class BlobMaterialShader : public QSGMaterialShader {
